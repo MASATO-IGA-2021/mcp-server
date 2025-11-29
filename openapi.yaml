@@ -1,0 +1,421 @@
+openapi: 3.1.0
+info:
+  title: Weather MCP Server API
+  description: |
+    天気情報を取得するためのMCPサーバーAPI。
+    Open-Meteo APIを使用して、現在の天気、天気予報、都市の位置情報を取得できます。
+
+    このAPIはFastMCPを使用してMCPプロトコル経由でツールを公開しています。
+  version: 1.0.0
+  contact:
+    name: Weather MCP Server
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:8000
+    description: ローカル開発サーバー
+  - url: https://your-domain.com
+    description: 本番環境サーバー
+
+paths:
+  /mcp:
+    post:
+      summary: MCP JSON-RPC 2.0 エンドポイント
+      description: |
+        MCPプロトコルに準拠したJSON-RPC 2.0エンドポイント。
+        すべてのツール呼び出しはこのエンドポイントを通じて行われます。
+      operationId: mcpJsonRpc
+      tags:
+        - MCP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+            examples:
+              getCurrentWeather:
+                summary: 現在の天気を取得
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  method: "tools/call"
+                  params:
+                    name: "get_current_weather"
+                    arguments:
+                      latitude: 35.6762
+                      longitude: 139.6503
+                      timezone: "Asia/Tokyo"
+              getWeatherForecast:
+                summary: 天気予報を取得
+                value:
+                  jsonrpc: "2.0"
+                  id: 2
+                  method: "tools/call"
+                  params:
+                    name: "get_weather_forecast"
+                    arguments:
+                      latitude: 35.6762
+                      longitude: 139.6503
+                      days: 7
+                      timezone: "Asia/Tokyo"
+              searchLocation:
+                summary: 都市を検索
+                value:
+                  jsonrpc: "2.0"
+                  id: 3
+                  method: "tools/call"
+                  params:
+                    name: "search_location"
+                    arguments:
+                      city_name: "Tokyo"
+      responses:
+        '200':
+          description: 成功レスポンス
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+              examples:
+                currentWeatherResponse:
+                  summary: 現在の天気レスポンス
+                  value:
+                    jsonrpc: "2.0"
+                    id: 1
+                    result:
+                      latitude: 35.6762
+                      longitude: 139.6503
+                      timezone: "Asia/Tokyo"
+                      temperature: 18.5
+                      humidity: 65
+                      precipitation: 0.0
+                      weather_code: 2
+                      wind_speed: 3.2
+                      time: "2025-11-29T10:00"
+                forecastResponse:
+                  summary: 天気予報レスポンス
+                  value:
+                    jsonrpc: "2.0"
+                    id: 2
+                    result:
+                      latitude: 35.6762
+                      longitude: 139.6503
+                      timezone: "Asia/Tokyo"
+                      forecast_days: 7
+                      dates: ["2025-11-29", "2025-11-30"]
+                      temperature_max: [20.5, 19.8]
+                      temperature_min: [12.3, 11.5]
+                      precipitation_sum: [0.0, 2.5]
+                      weather_codes: [2, 61]
+                      wind_speed_max: [5.2, 6.8]
+                locationResponse:
+                  summary: 都市検索レスポンス
+                  value:
+                    jsonrpc: "2.0"
+                    id: 3
+                    result:
+                      query: "Tokyo"
+                      count: 2
+                      locations:
+                        - name: "Tokyo"
+                          country: "Japan"
+                          latitude: 35.6762
+                          longitude: 139.6503
+                          timezone: "Asia/Tokyo"
+                          population: 13960000
+        '400':
+          description: 不正なリクエスト
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+
+components:
+  schemas:
+    JsonRpcRequest:
+      type: object
+      required:
+        - jsonrpc
+        - method
+        - id
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+          description: JSON-RPCプロトコルバージョン
+        id:
+          description: リクエストID
+          oneOf:
+            - type: string
+            - type: number
+        method:
+          type: string
+          description: 呼び出すメソッド名
+          example: "tools/call"
+        params:
+          type: object
+          description: メソッドパラメータ
+          properties:
+            name:
+              type: string
+              description: ツール名
+              enum:
+                - get_current_weather
+                - get_weather_forecast
+                - search_location
+            arguments:
+              type: object
+              description: ツールの引数
+
+    JsonRpcResponse:
+      type: object
+      required:
+        - jsonrpc
+        - id
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+        id:
+          description: レスポンスID
+          oneOf:
+            - type: string
+            - type: number
+        result:
+          type: object
+          description: 実行結果
+        error:
+          $ref: '#/components/schemas/JsonRpcErrorObject'
+
+    JsonRpcError:
+      type: object
+      required:
+        - jsonrpc
+        - id
+        - error
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+        id:
+          description: エラーレスポンスID（nullの場合もある）
+          nullable: true
+          oneOf:
+            - type: string
+            - type: number
+        error:
+          $ref: '#/components/schemas/JsonRpcErrorObject'
+
+    JsonRpcErrorObject:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          description: エラーコード
+        message:
+          type: string
+          description: エラーメッセージ
+        data:
+          type: object
+          description: 追加のエラー情報
+
+    CurrentWeatherArguments:
+      type: object
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          format: float
+          description: 緯度（例：東京の場合 35.6762）
+          example: 35.6762
+        longitude:
+          type: number
+          format: float
+          description: 経度（例：東京の場合 139.6503）
+          example: 139.6503
+        timezone:
+          type: string
+          description: タイムゾーン
+          default: "Asia/Tokyo"
+          example: "Asia/Tokyo"
+
+    CurrentWeatherResult:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: float
+        longitude:
+          type: number
+          format: float
+        timezone:
+          type: string
+        temperature:
+          type: number
+          format: float
+          description: 気温（℃）
+        humidity:
+          type: number
+          format: float
+          description: 相対湿度（%）
+        precipitation:
+          type: number
+          format: float
+          description: 降水量（mm）
+        weather_code:
+          type: integer
+          description: 天気コード
+        wind_speed:
+          type: number
+          format: float
+          description: 風速（m/s）
+        time:
+          type: string
+          format: date-time
+          description: 観測時刻
+
+    WeatherForecastArguments:
+      type: object
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          format: float
+          description: 緯度（例：東京の場合 35.6762）
+          example: 35.6762
+        longitude:
+          type: number
+          format: float
+          description: 経度（例：東京の場合 139.6503）
+          example: 139.6503
+        days:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 7
+          description: 予報日数（1-16日）
+          example: 7
+        timezone:
+          type: string
+          description: タイムゾーン
+          default: "Asia/Tokyo"
+          example: "Asia/Tokyo"
+
+    WeatherForecastResult:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: float
+        longitude:
+          type: number
+          format: float
+        timezone:
+          type: string
+        forecast_days:
+          type: integer
+          description: 予報日数
+        dates:
+          type: array
+          items:
+            type: string
+            format: date
+          description: 日付リスト
+        temperature_max:
+          type: array
+          items:
+            type: number
+            format: float
+          description: 最高気温リスト（℃）
+        temperature_min:
+          type: array
+          items:
+            type: number
+            format: float
+          description: 最低気温リスト（℃）
+        precipitation_sum:
+          type: array
+          items:
+            type: number
+            format: float
+          description: 降水量リスト（mm）
+        weather_codes:
+          type: array
+          items:
+            type: integer
+          description: 天気コードリスト
+        wind_speed_max:
+          type: array
+          items:
+            type: number
+            format: float
+          description: 最大風速リスト（m/s）
+
+    SearchLocationArguments:
+      type: object
+      required:
+        - city_name
+      properties:
+        city_name:
+          type: string
+          description: 都市名（例：東京、大阪、ニューヨーク）
+          example: "Tokyo"
+
+    SearchLocationResult:
+      type: object
+      properties:
+        query:
+          type: string
+          description: 検索クエリ
+        count:
+          type: integer
+          description: 見つかった都市の数
+        locations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Location'
+        error:
+          type: string
+          description: エラーメッセージ（都市が見つからない場合）
+
+    Location:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 都市名
+        country:
+          type: string
+          description: 国名
+        latitude:
+          type: number
+          format: float
+          description: 緯度
+        longitude:
+          type: number
+          format: float
+          description: 経度
+        timezone:
+          type: string
+          description: タイムゾーン
+        population:
+          type: integer
+          description: 人口
+
+tags:
+  - name: MCP
+    description: MCPプロトコルによるツール呼び出し
